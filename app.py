@@ -19,6 +19,11 @@ from opt_in import create_verification, verify_token
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_SECURE=os.getenv("HTTPS", "false").strip().lower() in {"1", "true", "yes"},
+)
 SECRET_FILE = os.getenv("EMAIL_VALIDATOR_SECRET_FILE", ".elyvexor.secret")
 session_secret = os.getenv("EMAIL_VALIDATOR_SESSION_SECRET", "").strip()
 if not session_secret:
@@ -39,6 +44,14 @@ RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
 RATE_LIMIT_DB = os.getenv("RATE_LIMIT_DB", "").strip()
 _request_windows: dict[str, list[float]] = defaultdict(list)
 ACCESS_TOKEN = os.getenv("EMAIL_VALIDATOR_TOKEN", "").strip()
+
+
+def get_client_address() -> str:
+    if os.getenv("TRUST_PROXY", "false").strip().lower() in {"1", "true", "yes"}:
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        if forwarded:
+            return forwarded.split(",", 1)[0].strip()
+    return request.remote_addr or "unknown"
 
 
 def require_auth():
@@ -86,7 +99,7 @@ def rate_limit_allowed(address: str) -> bool:
             connection.commit()
             return True
     except sqlite3.Error:
-        return True
+        return False
 
 
 @app.after_request
@@ -109,7 +122,7 @@ def enforce_rate_limit():
     if request.path.startswith("/static"):
         return None
     if request.path == "/api/login":
-        address = request.remote_addr or "unknown"
+        address = get_client_address()
         origin = request.headers.get("Origin")
         if origin:
             host = request.host_url.rstrip("/")
@@ -124,7 +137,7 @@ def enforce_rate_limit():
             return auth_error
     if request.path.startswith("/static"):
         return None
-    address = request.remote_addr or "unknown"
+    address = get_client_address()
     if not rate_limit_allowed(address):
         return jsonify(error="Rate limit exceeded"), 429
 
@@ -552,27 +565,38 @@ def upload_csv():
         return jsonify(error="Only .csv and .txt files are accepted"), 400
 
     try:
-        text = uploaded.stream.read().decode("utf-8-sig")
+        text_stream = io.TextIOWrapper(
+            uploaded.stream,
+            encoding="utf-8-sig",
+            newline="",
+        )
+        if filename.endswith(".txt"):
+            emails = []
+            for line in text_stream:
+                emails.extend(
+                    address
+                    for address in re.split(r"[\s,;]+", line)
+                    if address.strip()
+                )
+                if len(emails) >= MAX_BATCH_SIZE:
+                    break
+            emails = emails[:MAX_BATCH_SIZE]
+        else:
+            reader = csv.DictReader(text_stream)
+            if not reader.fieldnames:
+                return jsonify(error="CSV is empty"), 400
+            email_column = next(
+                (name for name in reader.fieldnames
+                 if name and name.strip().lower() in {"email", "e-mail", "email_address"}),
+                reader.fieldnames[0],
+            )
+            emails = []
+            for row in reader:
+                emails.append(row.get(email_column, ""))
+                if len(emails) >= MAX_BATCH_SIZE:
+                    break
     except UnicodeDecodeError:
         return jsonify(error="CSV must use UTF-8 encoding"), 400
-
-    if filename.endswith(".txt"):
-        emails = [
-            address
-            for line in text.splitlines()
-            for address in re.split(r"[\s,;]+", line)
-            if address.strip()
-        ]
-    else:
-        reader = csv.DictReader(io.StringIO(text))
-        if not reader.fieldnames:
-            return jsonify(error="CSV is empty"), 400
-        email_column = next(
-            (name for name in reader.fieldnames
-             if name and name.strip().lower() in {"email", "e-mail", "email_address"}),
-            reader.fieldnames[0],
-        )
-        emails = [row.get(email_column, "") for row in reader]
     if len(emails) > MAX_BATCH_SIZE:
         return jsonify(error="Maximum 10,000 addresses per batch"), 413
     results = validate_batch(emails)

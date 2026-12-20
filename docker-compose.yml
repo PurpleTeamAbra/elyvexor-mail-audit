@@ -2,5 +2,25 @@ services:
   email-validator:
     build: .
     restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5001
+      TRUST_PROXY: "true"
+      EMAIL_VALIDATOR_SECRET_FILE: /app/data/.elyvexor.secret
+      RATE_LIMIT_DB: /app/data/rate-limit.sqlite3
+      OPT_IN_DB: /app/data/opt-in.sqlite3
+      DISPOSABLE_DOMAINS_FILE: /app/disposable-domains.txt
+      EMAIL_VALIDATOR_TOKEN: ${EMAIL_VALIDATOR_TOKEN:-}
+      EMAIL_VALIDATOR_SESSION_SECRET: ${EMAIL_VALIDATOR_SESSION_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - elyvexor-state:/app/data
     ports:
       - "127.0.0.1:5001:5001"
+
+volumes:
+  elyvexor-state:

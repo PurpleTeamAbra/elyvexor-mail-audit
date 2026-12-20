@@ -1,5 +1,8 @@
 import unittest
 import tempfile
+import os
+import importlib
+import opt_in
 from pathlib import Path
 from unittest.mock import patch
 from opt_in import create_verification, verify_token
@@ -149,6 +152,20 @@ class EmailValidatorTests(unittest.TestCase):
         self.assertEqual(response.get_json()["status"], "pending")
         self.assertNotIn("verification_token", response.get_json())
         smtp_mock.return_value.send_message.assert_called_once()
+
+    def test_session_cookie_flags_are_explicit(self):
+        self.assertTrue(app.config["SESSION_COOKIE_HTTPONLY"])
+        self.assertEqual(app.config["SESSION_COOKIE_SAMESITE"], "Strict")
+
+    def test_opt_in_requests_survive_module_reload_with_sqlite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db_path = os.path.join(directory, "opt-in.sqlite3")
+            with patch.dict("os.environ", {"OPT_IN_DB": db_path}, clear=False):
+                module = importlib.reload(opt_in)
+                token, _ = module.create_verification("owner@example.com")
+                module = importlib.reload(opt_in)
+                self.assertTrue(module.verify_token(token, "owner@example.com"))
+        importlib.reload(opt_in)
 
     def test_csv_input_is_capped_at_ten_thousand_rows(self):
         with tempfile.TemporaryDirectory() as directory:

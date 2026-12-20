@@ -156,6 +156,11 @@ Set `RATE_LIMIT_DB` to a writable SQLite path to share rate-limit counters
 across workers and processes. The Docker image runs Gunicorn with two workers
 and Caddy or another reverse proxy should remain in front of public traffic.
 
+Set `OPT_IN_DB` to a writable SQLite path so verification requests survive
+Gunicorn worker routing and container restarts. Set `TRUST_PROXY=true` only
+when the application is reached exclusively through Caddy or another trusted
+reverse proxy. Set `HTTPS=true` to mark session cookies `Secure`.
+
 For public or LAN use, set a strong access token:
 
 ```bash

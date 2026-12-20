@@ -3,3 +3,4 @@ dnspython==2.9.2
 pyOpenSSL==25.3.0
 cryptography==46.0.7
 gunicorn==23.0.0
+waitress==3.0.2
