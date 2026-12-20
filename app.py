@@ -170,6 +170,10 @@ const result = document.getElementById('result');
 form.addEventListener('submit', async event => {
   event.preventDefault();
   const email = document.getElementById('email').value;
+  if (!email.trim()) {
+    alert('Enter one email address to validate.');
+    return;
+  }
   const response = await fetch('/api/validate', {
     method:'POST', headers:authHeaders({'Content-Type':'application/json'}), body:JSON.stringify({email})
   });
@@ -191,6 +195,7 @@ form.addEventListener('submit', async event => {
     ['Owner-verified', data.opt_in_verified ? 'Yes' : 'No'],
     ['MX valid', data.mx_valid === null ? 'Not checked' : (data.mx_valid ? 'Yes' : 'No')]
   ].map(([label,value]) => `<div class="metric"><b>${label}</b>${value}</div>`).join('');
+  result.scrollIntoView({behavior:'smooth', block:'start'});
 });
 
 let lastBulkResults = [];
