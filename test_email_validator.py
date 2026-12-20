@@ -98,6 +98,17 @@ class EmailValidatorTests(unittest.TestCase):
             response = client.post("/api/validate/bulk", json={"emails": "name@example.com"})
         self.assertEqual(response.status_code, 400)
 
+    def test_api_exports_csv_report(self):
+        with app.test_client() as client:
+            response = client.post(
+                "/api/report/csv",
+                json={"results": [{"email": "name@example.com", "valid": True}]},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/csv")
+        self.assertIn("email-validation-report.csv", response.headers["Content-Disposition"])
+        self.assertIn("name@example.com", response.get_data(as_text=True))
+
     def test_csv_input_is_capped_at_ten_thousand_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             input_path = Path(directory) / "emails.csv"

@@ -8,7 +8,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 
-from flask import Flask, jsonify, request, render_template_string, session
+from flask import Flask, Response, jsonify, request, render_template_string, session
 
 from email_validator import normalize_email, validate_email
 from opt_in import create_verification, verify_token
@@ -43,7 +43,7 @@ def add_security_headers(response):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "default-src 'self' blob:; script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
@@ -252,7 +252,7 @@ function escapeHtml(value) {
 
 document.getElementById('pasteButton').addEventListener('click', () => {
   const text = document.getElementById('emails').value;
-  const emails = text.split(/[\n,;\t ]+/).map(value => value.trim()).filter(Boolean);
+  const emails = text.split(/[\\n,;\\t ]+/).map(value => value.trim()).filter(Boolean);
   runBulk([...new Set(emails)]);
 });
 
@@ -280,16 +280,25 @@ document.getElementById('csvFile').addEventListener('change', async event => {
 
 document.getElementById('downloadCsv').addEventListener('click', () => {
   if (!lastBulkResults.length) return;
-  const fields = Object.keys(lastBulkResults[0]);
-  const escapeCsv = value => '"' + String(value ?? '').replace(/"/g,'""') + '"';
-  const lines = [fields.map(escapeCsv).join(',')];
-  lastBulkResults.forEach(row => lines.push(fields.map(field => escapeCsv(row[field])).join(',')));
-  const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8'});
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'email-validation-report.csv';
-  link.click();
-  URL.revokeObjectURL(link.href);
+  fetch('/api/report/csv', {
+    method:'POST',
+    headers:authHeaders({'Content-Type':'application/json'}),
+    body:JSON.stringify({results:lastBulkResults})
+  }).then(async response => {
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || 'Report export failed');
+    }
+    return response.blob();
+  }).then(blob => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'email-validation-report.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }).catch(error => alert(error.message));
 });
 </script>
 </body>
@@ -423,6 +432,29 @@ def validate_bulk():
     if len(emails) > MAX_BATCH_SIZE:
         return jsonify(error="Maximum 10,000 addresses per batch"), 413
     return jsonify(results=validate_batch([str(email) for email in emails]))
+
+
+@app.post("/api/report/csv")
+def export_report_csv():
+    payload = request.get_json(silent=True) or {}
+    results = payload.get("results")
+    if not isinstance(results, list):
+        return jsonify(error="results must be a JSON array"), 400
+    if len(results) > MAX_BATCH_SIZE:
+        return jsonify(error="Maximum 10,000 report rows"), 413
+
+    stream = io.StringIO(newline="")
+    fields = list(results[0].keys()) if results else []
+    writer = csv.DictWriter(stream, fieldnames=fields)
+    if fields:
+        writer.writeheader()
+        writer.writerows(results)
+
+    return Response(
+        stream.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="email-validation-report.csv"'},
+    )
 
 
 @app.post("/api/upload/csv")
