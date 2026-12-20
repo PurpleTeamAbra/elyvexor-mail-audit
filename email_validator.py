@@ -95,6 +95,14 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
+def is_disposable_domain(domain: str) -> bool:
+    domain = domain.rstrip(".").lower()
+    return any(
+        domain == disposable or domain.endswith("." + disposable)
+        for disposable in DISPOSABLE_DOMAINS
+    )
+
+
 def check_syntax(email: str) -> bool:
     if not EMAIL_RE.fullmatch(email):
         return False
@@ -166,7 +174,7 @@ def validate_email(email: str, check_mx: bool = True) -> ValidationResult:
     email = normalize_email(email)
     syntax_valid = check_syntax(email)
     domain = email.rsplit("@", 1)[1] if "@" in email else ""
-    disposable = domain in DISPOSABLE_DOMAINS
+    disposable = is_disposable_domain(domain)
     local = email.rsplit("@", 1)[0] if "@" in email else ""
     role_account = local.split("+", 1)[0] in ROLE_PREFIXES
     mx_valid = None

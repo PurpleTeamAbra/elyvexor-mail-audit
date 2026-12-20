@@ -107,11 +107,12 @@ POST /api/opt-in/create
 POST /api/opt-in/verify
 ```
 
-Create returns a 15-minute token and hashed email identity. A real deployment
-must send the token by authorized email delivery and never display or expose
-it through the public application. Verification returns `verified` only after
-the matching email and token are provided. The module stores no email address
-in plaintext and requests expire automatically.
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and
+`SMTP_FROM` before calling `/api/opt-in/create`. Create sends the 15-minute
+token through SMTP and returns only pending status and a hashed email identity.
+It never returns the verification token. Verification returns `verified` only
+after the matching email and token are provided. The module stores no email
+address in plaintext and requests expire automatically.
 
 Mailbox status uses conservative labels:
 
@@ -121,6 +122,14 @@ Mailbox status uses conservative labels:
 - `Inbox ownership verified` only after an opt-in verification workflow
 
 ## Security
+
+Set `EMAIL_VALIDATOR_SESSION_SECRET` to a stable private value in every public
+or restartable deployment. The default local setup persists a generated secret
+in `.elyvexor.secret`, which is excluded from Git.
+
+Set `RATE_LIMIT_DB` to a writable SQLite path to share rate-limit counters
+across workers and processes. The Docker image runs Gunicorn with two workers
+and Caddy or another reverse proxy should remain in front of public traffic.
 
 For public or LAN use, set a strong access token:
 

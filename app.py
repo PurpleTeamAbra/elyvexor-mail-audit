@@ -4,6 +4,9 @@ import os
 import re
 import time
 import secrets
+import smtplib
+import sqlite3
+from email.message import EmailMessage
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -16,9 +19,24 @@ from opt_in import create_verification, verify_token
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
-app.secret_key = os.getenv("EMAIL_VALIDATOR_SESSION_SECRET") or secrets.token_hex(32)
+SECRET_FILE = os.getenv("EMAIL_VALIDATOR_SECRET_FILE", ".elyvexor.secret")
+session_secret = os.getenv("EMAIL_VALIDATOR_SESSION_SECRET", "").strip()
+if not session_secret:
+    try:
+        with open(SECRET_FILE, "x", encoding="ascii") as secret_handle:
+            secret_handle.write(secrets.token_hex(32))
+        os.chmod(SECRET_FILE, 0o600)
+    except FileExistsError:
+        pass
+    try:
+        with open(SECRET_FILE, "r", encoding="ascii") as secret_handle:
+            session_secret = secret_handle.read().strip()
+    except OSError:
+        session_secret = secrets.token_hex(32)
+app.secret_key = session_secret
 MAX_BATCH_SIZE = 10_000
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))
+RATE_LIMIT_DB = os.getenv("RATE_LIMIT_DB", "").strip()
 _request_windows: dict[str, list[float]] = defaultdict(list)
 ACCESS_TOKEN = os.getenv("EMAIL_VALIDATOR_TOKEN", "").strip()
 
@@ -33,6 +51,42 @@ def require_auth():
     if not secrets.compare_digest(supplied_token, ACCESS_TOKEN):
         return jsonify(error="Authentication required"), 401
     return None
+
+
+def rate_limit_allowed(address: str) -> bool:
+    now = time.monotonic()
+    if not RATE_LIMIT_DB:
+        timestamps = _request_windows[address]
+        timestamps[:] = [stamp for stamp in timestamps if now - stamp < 60]
+        if len(timestamps) >= RATE_LIMIT_PER_MINUTE:
+            return False
+        timestamps.append(now)
+        return True
+
+    try:
+        with sqlite3.connect(RATE_LIMIT_DB, timeout=5) as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS rate_limits "
+                "(address TEXT NOT NULL, timestamp REAL NOT NULL)"
+            )
+            connection.execute(
+                "DELETE FROM rate_limits WHERE timestamp < ?",
+                (now - 60,),
+            )
+            count = connection.execute(
+                "SELECT COUNT(*) FROM rate_limits WHERE address = ?",
+                (address,),
+            ).fetchone()[0]
+            if count >= RATE_LIMIT_PER_MINUTE:
+                return False
+            connection.execute(
+                "INSERT INTO rate_limits(address, timestamp) VALUES (?, ?)",
+                (address, now),
+            )
+            connection.commit()
+            return True
+    except sqlite3.Error:
+        return True
 
 
 @app.after_request
@@ -55,13 +109,14 @@ def enforce_rate_limit():
     if request.path.startswith("/static"):
         return None
     if request.path == "/api/login":
-        now = time.monotonic()
         address = request.remote_addr or "unknown"
-        timestamps = _request_windows[address]
-        timestamps[:] = [stamp for stamp in timestamps if now - stamp < 60]
-        if len(timestamps) >= RATE_LIMIT_PER_MINUTE:
+        origin = request.headers.get("Origin")
+        if origin:
+            host = request.host_url.rstrip("/")
+            if origin.rstrip("/") != host:
+                return jsonify(error="Cross-origin login request rejected"), 403
+        if not rate_limit_allowed(address):
             return jsonify(error="Rate limit exceeded"), 429
-        timestamps.append(now)
         return None
     if request.path.startswith("/api/"):
         auth_error = require_auth()
@@ -69,13 +124,9 @@ def enforce_rate_limit():
             return auth_error
     if request.path.startswith("/static"):
         return None
-    now = time.monotonic()
     address = request.remote_addr or "unknown"
-    timestamps = _request_windows[address]
-    timestamps[:] = [stamp for stamp in timestamps if now - stamp < 60]
-    if len(timestamps) >= RATE_LIMIT_PER_MINUTE:
+    if not rate_limit_allowed(address):
         return jsonify(error="Rate limit exceeded"), 429
-    timestamps.append(now)
 
 PAGE = """
 <!doctype html>
@@ -372,11 +423,40 @@ def create_opt_in():
     result = validate_email(email, check_mx=True)
     if not result.valid:
         return jsonify(error="Address must pass syntax and MX checks"), 400
+
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", "").strip()
+    if not smtp_host or not smtp_from:
+        return jsonify(error="SMTP opt-in delivery is not configured"), 503
+
     token, email_digest = create_verification(email)
+    message = EmailMessage()
+    message["From"] = smtp_from
+    message["To"] = email
+    message["Subject"] = "ELYVEXOR Mail Audit verification"
+    message.set_content(
+        "Your verification code is:\n\n"
+        f"{token}\n\n"
+        "This code expires in 15 minutes.\n"
+        "If you did not request this, ignore this message."
+    )
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as smtp:
+            if os.getenv("SMTP_STARTTLS", "true").strip().lower() in {"1", "true", "yes"}:
+                smtp.starttls()
+            if smtp_user:
+                smtp.login(smtp_user, smtp_password)
+            smtp.send_message(message)
+    except (smtplib.SMTPException, OSError, TimeoutError) as exc:
+        return jsonify(error="Verification email could not be delivered"), 503
+
     return jsonify(
         status="pending",
         email_digest=email_digest,
-        verification_token=token,
         expires_in_seconds=900,
     )
 

@@ -1,6 +1,7 @@
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 from opt_in import create_verification, verify_token
 
 from app import app
@@ -108,6 +109,46 @@ class EmailValidatorTests(unittest.TestCase):
         self.assertEqual(response.mimetype, "text/csv")
         self.assertIn("email-validation-report.csv", response.headers["Content-Disposition"])
         self.assertIn("name@example.com", response.get_data(as_text=True))
+
+    def test_disposable_subdomain_is_detected(self):
+        result = validate_email("person@sub.mailinator.com", check_mx=False)
+        self.assertTrue(result.disposable)
+        self.assertFalse(result.valid)
+
+    def test_opt_in_api_requires_smtp_and_does_not_return_token(self):
+        with patch("app.validate_email") as validate_mock:
+            validate_mock.return_value.valid = True
+            with app.test_client() as client:
+                response = client.post(
+                    "/api/opt-in/create",
+                    json={"email": "owner@gmail.com"},
+                )
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("verification_token", response.get_json())
+
+    def test_opt_in_api_sends_email_without_returning_token(self):
+        smtp_settings = {
+            "SMTP_HOST": "smtp.example.com",
+            "SMTP_PORT": "587",
+            "SMTP_USER": "audit@example.com",
+            "SMTP_PASSWORD": "test-password",
+            "SMTP_FROM": "audit@example.com",
+            "SMTP_STARTTLS": "true",
+        }
+        with patch.dict("os.environ", smtp_settings, clear=False):
+            with patch("app.validate_email") as validate_mock:
+                validate_mock.return_value.valid = True
+                with patch("app.smtplib.SMTP") as smtp_mock:
+                    smtp_mock.return_value.__enter__.return_value = smtp_mock.return_value
+                    with app.test_client() as client:
+                        response = client.post(
+                            "/api/opt-in/create",
+                            json={"email": "owner@gmail.com"},
+                        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "pending")
+        self.assertNotIn("verification_token", response.get_json())
+        smtp_mock.return_value.send_message.assert_called_once()
 
     def test_csv_input_is_capped_at_ten_thousand_rows(self):
         with tempfile.TemporaryDirectory() as directory:
