@@ -1,0 +1,4 @@
+Flask>=3.0,<4
+dnspython>=2.6,<3
+pyOpenSSL>=24,<26
+cryptography>=43,<47

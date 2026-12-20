@@ -1,0 +1,2 @@
+# Add one disposable domain per line.
+example-disposable.invalid

@@ -1,0 +1,203 @@
+# ELYVEXOR Mail Audit
+
+Maintainer: [PurpleTeamAbra](https://github.com/PurpleTeamAbra).
+
+A local-first, name-free CLI and browser dashboard for syntax,
+disposable-domain, role-account, MX record, pasted-list, and CSV email
+validation. It does not use a paid API or database.
+
+This tool reports validation signals; it does not claim that a mailbox exists.
+Results can change as domains and DNS records change.
+
+## Authorized use and responsibility
+
+This software is for lawful, authorized use only. Users must have permission
+before validating or processing addresses that belong to others, and must
+comply with privacy, anti-spam, and data-protection laws. The project owner
+and contributors do not authorize misuse and are not responsible for unlawful
+activity or consequences caused by a user's use or deployment of this software.
+
+## Setup
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+## Quick start
+
+macOS/Linux:
+
+```bash
+chmod +x start.sh
+./start.sh
+```
+
+Windows:
+
+```powershell
+start.bat
+```
+
+## CLI
+
+Show all commands and options:
+
+```bash
+python3 email_validator.py --help
+```
+
+```bash
+python3 email_validator.py person@example.com
+python3 email_validator.py person@example.com --json
+python3 email_validator.py --csv contacts.csv --output results.csv
+python3 email_validator.py --csv addresses.txt --output results.csv
+python3 email_validator.py person@example.com --no-mx
+python3 email_validator.py one@example.com two@outlook.com three@gmail.com
+python3 email_validator.py "one@example.com,two@outlook.com"
+```
+
+For CSV input, the first column is used unless a column is named `email`,
+`e-mail`, or `email_address`.
+
+CSV reports include syntax, normalized email, original value, domain,
+disposable-domain, role-account, MX, duplicate, and row information.
+
+Reports also include free-provider status, domain typo suggestions,
+confidence, catch-all status where unavailable, row number, and duplicate
+status. DNS MX results are cached in memory for six hours. No database is
+used.
+
+## Owner opt-in API
+
+The API provides short-lived, database-free verification primitives:
+
+```text
+POST /api/opt-in/create
+POST /api/opt-in/verify
+```
+
+Create returns a 15-minute token and hashed email identity. A real deployment
+must send the token by authorized email delivery and never display or expose
+it through the public application. Verification returns `verified` only after
+the matching email and token are provided. The module stores no email address
+in plaintext and requests expire automatically.
+
+Mailbox status uses conservative labels:
+
+- `Likely deliverable; mailbox existence unknown` for valid syntax and MX data
+- `Likely invalid` for syntax errors, typos, disposable domains, or missing MX
+- `Mailbox existence unknown` for cases that cannot be determined
+- `Inbox ownership verified` only after an opt-in verification workflow
+
+## Security
+
+For public or LAN use, set a strong access token:
+
+```bash
+EMAIL_VALIDATOR_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" python3 app.py
+```
+
+PowerShell:
+
+```powershell
+$env:EMAIL_VALIDATOR_TOKEN=[guid]::NewGuid().ToString("N")
+.venv\Scripts\python app.py
+```
+
+API clients send `Authorization: Bearer YOUR-TOKEN`.
+
+The dashboard prompts for this token and stores it only in browser session
+storage. Keep the token private. Local device-only use needs no token.
+
+Windows:
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
+
+macOS/Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+Termux:
+
+```bash
+pkg install python
+python -m pip install -r requirements.txt
+python app.py
+```
+
+## Dashboard
+
+```bash
+python3 app.py
+```
+
+Open `https://127.0.0.1:5000`.
+
+To share the dashboard only on your own device's local network, find the
+device IP address and start the server with:
+
+```bash
+HOST=0.0.0.0 PORT=5000 python3 app.py
+```
+
+Then open `https://YOUR-DEVICE-IP:5000` on another device on the same network.
+Windows PowerShell:
+
+```powershell
+$env:HOST="0.0.0.0"
+$env:PORT="5000"
+.venv\Scripts\python app.py
+```
+
+For a LAN, ensure the server is allowed through the device firewall and use
+the same network connection. This does not route traffic through GitHub or
+through the project developer.
+
+The first local launch uses a generated self-signed HTTPS certificate, so the
+browser may show a security warning. This warning is expected for a
+device-only local server. For a public domain, use Caddy with a trusted
+certificate instead.
+
+For free LAN HTTPS with a browser-trusted local certificate, use `mkcert`
+where available:
+
+```bash
+mkcert -install
+mkcert 127.0.0.1 localhost 192.168.1.10
+```
+
+Replace `192.168.1.10` with the device IP. `mkcert` is free, but requires
+running its development certificate setup on each device that must trust it.
+
+## Public HTTPS deployment
+
+The default server is local-only. It does not expose one user's device to
+another user's network or to this project's developer.
+
+For a public HTTPS deployment, run Caddy on the host and use the included
+`Caddyfile`:
+
+```bash
+caddy run --config Caddyfile
+```
+
+Replace `email-validator.localhost` with a real domain, and point DNS to the
+server. Caddy requests and renews HTTPS certificates automatically. Keep Flask
+bound to `127.0.0.1` rather than `0.0.0.0`.
+
+Docker:
+
+```bash
+docker compose up --build
+```
+
+The container is also bound to localhost. Put Caddy or another HTTPS reverse
+proxy on the host for a public domain.
