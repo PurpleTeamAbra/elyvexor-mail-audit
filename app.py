@@ -125,10 +125,8 @@ PAGE = """
       <textarea id="emails" placeholder="one@example.com&#10;two@outlook.com&#10;three@gmail.com"></textarea>
       <div class="actions">
         <button id="pasteButton" type="button" class="secondary">Check pasted emails</button>
-        <label>
-          <button id="chooseFile" type="button" class="secondary">Choose CSV</button>
-          <input id="csvFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
-        </label>
+        <button id="chooseFile" type="button" class="secondary">Choose CSV</button>
+        <input id="csvFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
       </div>
     </div>
     <div id="result">
@@ -197,7 +195,10 @@ form.addEventListener('submit', async event => {
 let lastBulkResults = [];
 
 async function runBulk(emails) {
-  if (!emails.length) return;
+  if (!emails.length) {
+    alert('Paste at least one email address first.');
+    return;
+  }
   if (emails.length > 10000) {
     alert('Maximum 10,000 addresses per batch.');
     return;
