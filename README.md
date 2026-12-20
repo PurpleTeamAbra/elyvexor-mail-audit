@@ -170,21 +170,21 @@ python app.py
 python3 app.py
 ```
 
-Open `https://127.0.0.1:5000`.
+Open `https://127.0.0.1:5001`.
 
 To share the dashboard only on your own device's local network, find the
 device IP address and start the server with:
 
 ```bash
-HOST=0.0.0.0 PORT=5000 python3 app.py
+HOST=0.0.0.0 PORT=5001 python3 app.py
 ```
 
-Then open `https://YOUR-DEVICE-IP:5000` on another device on the same network.
+Then open `https://YOUR-DEVICE-IP:5001` on another device on the same network.
 Windows PowerShell:
 
 ```powershell
 $env:HOST="0.0.0.0"
-$env:PORT="5000"
+$env:PORT="5001"
 .venv\Scripts\python app.py
 ```
 
