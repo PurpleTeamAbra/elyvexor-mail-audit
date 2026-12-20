@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 from opt_in import create_verification, verify_token
 
+from app import app
 from email_validator import validate_email, validate_file
 
 
@@ -74,6 +75,38 @@ class EmailValidatorTests(unittest.TestCase):
         token, _ = create_verification("owner@gmail.com")
         self.assertTrue(verify_token(token, "owner@gmail.com"))
         self.assertFalse(verify_token(token, "owner@gmail.com"))
+
+    def test_non_string_email_is_invalid(self):
+        result = validate_email(123, check_mx=False)
+        self.assertFalse(result.valid)
+        self.assertFalse(result.syntax_valid)
+        self.assertEqual(result.reason, "Email must be a string")
+
+    def test_known_domain_typo_is_not_valid(self):
+        result = validate_email("name@gmail.con", check_mx=False)
+        self.assertFalse(result.valid)
+        self.assertEqual(result.domain_typo_suggestion, "gmail.com")
+
+    def test_api_rejects_non_string_email(self):
+        with app.test_client() as client:
+            response = client.post("/api/validate", json={"email": 123})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "email must be a string")
+
+    def test_api_rejects_non_array_bulk_input(self):
+        with app.test_client() as client:
+            response = client.post("/api/validate/bulk", json={"emails": "name@example.com"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_csv_input_is_capped_at_ten_thousand_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "emails.csv"
+            input_path.write_text(
+                "email\n" + "".join(f"user{i}@example.com\n" for i in range(10001)),
+                encoding="utf-8",
+            )
+            results = validate_file(input_path, check_mx=False)
+            self.assertEqual(len(results), 10000)
 
 
 if __name__ == "__main__":

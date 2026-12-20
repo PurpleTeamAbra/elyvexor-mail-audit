@@ -90,6 +90,8 @@ class ValidationResult:
 
 
 def normalize_email(email: str) -> str:
+    if not isinstance(email, str):
+        raise TypeError("email must be a string")
     return email.strip().lower()
 
 
@@ -143,6 +145,24 @@ def lookup_mx(domain: str) -> tuple[bool, list[str], str | None]:
 
 
 def validate_email(email: str, check_mx: bool = True) -> ValidationResult:
+    if not isinstance(email, str):
+        return ValidationResult(
+            email="",
+            valid=False,
+            syntax_valid=False,
+            domain="",
+            disposable=False,
+            role_account=False,
+            mx_valid=None,
+            mx_records=[],
+            free_provider=False,
+            domain_typo_suggestion=None,
+            catch_all=None,
+            confidence="high",
+            mailbox_status="Likely invalid",
+            opt_in_verified=False,
+            reason="Email must be a string",
+        )
     email = normalize_email(email)
     syntax_valid = check_syntax(email)
     domain = email.rsplit("@", 1)[1] if "@" in email else ""
@@ -165,6 +185,9 @@ def validate_email(email: str, check_mx: bool = True) -> ValidationResult:
     elif disposable:
         reason = "Disposable email domain"
         confidence = "high"
+    elif domain_typo_suggestion:
+        reason = f"Possible domain typo; did you mean {domain_typo_suggestion}?"
+        confidence = "high"
     elif check_mx:
         mx_valid, mx_records, lookup_error = lookup_mx(domain)
         if lookup_error:
@@ -176,7 +199,12 @@ def validate_email(email: str, check_mx: bool = True) -> ValidationResult:
         else:
             confidence = "medium"
 
-    valid = syntax_valid and not disposable and (not check_mx or mx_valid is True)
+    valid = (
+        syntax_valid
+        and not disposable
+        and domain_typo_suggestion is None
+        and (not check_mx or mx_valid is True)
+    )
     if valid:
         reason = "Likely deliverable"
         mailbox_status = "Likely deliverable; mailbox existence unknown"
@@ -247,6 +275,8 @@ def validate_file(input_path: Path, output_path: Path | None = None,
             )
 
             for row_number, row in enumerate(reader, start=2):
+                if len(results) >= 10000:
+                    break
                 value = row.get(email_column, "")
                 normalized = normalize_email(value)
                 result = asdict(validate_email(normalized, check_mx=check_mx))

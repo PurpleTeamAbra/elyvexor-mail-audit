@@ -341,6 +341,8 @@ LOGIN_PAGE = """
 def validate():
     payload = request.get_json(silent=True) or {}
     email = payload.get("email", "")
+    if not isinstance(email, str):
+        return jsonify(error="email must be a string"), 400
     return jsonify(validate_email(email).__dict__)
 
 

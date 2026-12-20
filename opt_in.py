@@ -15,6 +15,7 @@ _requests: dict[str, VerificationRequest] = {}
 
 
 def create_verification(email: str, lifetime_seconds: int = 900) -> tuple[str, str]:
+    purge_expired()
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     email_digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
