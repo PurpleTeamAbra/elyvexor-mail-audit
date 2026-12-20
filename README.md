@@ -46,13 +46,38 @@ sudo apt update
 sudo apt install python3 python3-venv git
 
 # Fedora/RHEL
-sudo dnf install python3 git
-python3 -m venv .venv
+sudo dnf install python3 python3-pip git
 ```
 
+### Linux download options
+
+Download and install with Git:
+
 ```bash
-python3 -m pip install -r requirements.txt
+git clone https://github.com/PurpleTeamAbra/elyvexor-mail-audit.git
+cd elyvexor-mail-audit
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+chmod +x start.sh
+./start.sh
 ```
+
+Download a ZIP archive without Git:
+
+```bash
+curl -L -o elyvexor-mail-audit.zip \
+  https://github.com/PurpleTeamAbra/elyvexor-mail-audit/archive/refs/heads/main.zip
+unzip elyvexor-mail-audit.zip
+cd elyvexor-mail-audit-main
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements.txt
+chmod +x start.sh
+./start.sh
+```
+
+Open `http://127.0.0.1:5001` after the server starts. Stop it with `Ctrl+C`.
 
 ## Quick start
 
