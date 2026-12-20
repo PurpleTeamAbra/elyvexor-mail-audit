@@ -19,6 +19,32 @@ activity or consequences caused by a user's use or deployment of this software.
 
 ## Setup
 
+Clone the repository on any supported device:
+
+```bash
+git clone https://github.com/PurpleTeamAbra/elyvexor-mail-audit.git
+cd elyvexor-mail-audit
+```
+
+Requirements:
+
+- Python 3.10 or newer
+- Internet access for DNS/MX checks
+- Git for cloning
+- Docker is optional
+
+Common Linux installations:
+
+```bash
+# Ubuntu/Debian
+sudo apt update
+sudo apt install python3 python3-venv git
+
+# Fedora/RHEL
+sudo dnf install python3 git
+python3 -m venv .venv
+```
+
 ```bash
 python3 -m pip install -r requirements.txt
 ```
