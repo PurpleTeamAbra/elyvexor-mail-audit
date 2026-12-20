@@ -12,6 +12,12 @@ from email_validator import validate_email, validate_file
 
 
 class EmailValidatorTests(unittest.TestCase):
+    def test_health_endpoint(self):
+        with app.test_client() as client:
+            response = client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "ok")
+
     def test_valid_syntax_and_role_account(self):
         result = validate_email("support@example.com", check_mx=False)
         self.assertTrue(result.syntax_valid)

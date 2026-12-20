@@ -161,6 +161,18 @@ Gunicorn worker routing and container restarts. Set `TRUST_PROXY=true` only
 when the application is reached exclusively through Caddy or another trusted
 reverse proxy. Set `HTTPS=true` to mark session cookies `Secure`.
 
+To refresh the optional disposable-domain list:
+
+```bash
+chmod +x update_disposable_domains.sh
+./update_disposable_domains.sh
+DISPOSABLE_DOMAINS_FILE=disposable-domains.txt ./start.sh
+```
+
+For public HTTPS, keep Flask or Gunicorn bound to `127.0.0.1`, replace
+`email-validator.localhost` in `Caddyfile` with a real domain, configure DNS,
+and run Caddy on the host. Caddy provisions and renews public certificates.
+
 For public or LAN use, set a strong access token:
 
 ```bash

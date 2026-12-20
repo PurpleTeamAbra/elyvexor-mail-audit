@@ -420,6 +420,11 @@ LOGIN_PAGE = """
 """
 
 
+@app.get("/api/health")
+def health():
+    return jsonify(status="ok")
+
+
 @app.post("/api/validate")
 def validate():
     payload = request.get_json(silent=True) or {}
