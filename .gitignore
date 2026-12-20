@@ -5,3 +5,6 @@ __pycache__/
 !disposable-domains-example.txt
 .env
 .DS_Store
+certs/
+*.pem
+*.key

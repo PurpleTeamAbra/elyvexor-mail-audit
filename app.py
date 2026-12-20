@@ -135,6 +135,7 @@ PAGE = """
     </div>
     <div id="bulk" class="section" style="display:none">
       <h2 id="bulkTitle">Bulk report</h2>
+      <p id="bulkSummary"></p>
       <div class="actions">
         <button id="downloadCsv" type="button">Download CSV report</button>
       </div>
@@ -228,6 +229,9 @@ function showBulk(results) {
   lastBulkResults = results;
   document.getElementById('bulk').style.display = 'block';
   document.getElementById('bulkTitle').textContent = `Bulk report - ${results.length} address(es)`;
+  const validCount = results.filter(row => row.valid).length;
+  document.getElementById('bulkSummary').textContent =
+    `${validCount} likely deliverable, ${results.length - validCount} invalid or undetermined`;
   document.getElementById('bulkRows').innerHTML = results.map(row => `
     <tr>
       <td>${escapeHtml(row.email)}</td>
@@ -464,9 +468,19 @@ def upload_csv():
 if __name__ == "__main__":
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "5001"))
-    app.run(
-        host=host,
-        port=port,
-        debug=False,
-        ssl_context="adhoc",
-    )
+    use_https = os.getenv("HTTPS", "false").strip().lower() in {"1", "true", "yes"}
+    run_options = {
+        "host": host,
+        "port": port,
+        "debug": False,
+    }
+    if use_https:
+        cert_file = os.getenv("HTTPS_CERT_FILE", "").strip()
+        key_file = os.getenv("HTTPS_KEY_FILE", "").strip()
+        if cert_file and key_file:
+            if not os.path.isfile(cert_file) or not os.path.isfile(key_file):
+                raise SystemExit("HTTPS_CERT_FILE and HTTPS_KEY_FILE must point to existing local files")
+            run_options["ssl_context"] = (cert_file, key_file)
+        else:
+            run_options["ssl_context"] = "adhoc"
+    app.run(**run_options)

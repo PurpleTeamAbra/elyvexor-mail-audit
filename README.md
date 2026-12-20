@@ -170,7 +170,7 @@ python app.py
 python3 app.py
 ```
 
-Open `https://127.0.0.1:5001`.
+Open `http://127.0.0.1:5001`.
 
 To share the dashboard only on your own device's local network, find the
 device IP address and start the server with:
@@ -192,21 +192,22 @@ For a LAN, ensure the server is allowed through the device firewall and use
 the same network connection. This does not route traffic through GitHub or
 through the project developer.
 
-The first local launch uses a generated self-signed HTTPS certificate, so the
-browser may show a security warning. This warning is expected for a
-device-only local server. For a public domain, use Caddy with a trusted
-certificate instead.
-
-For free LAN HTTPS with a browser-trusted local certificate, use `mkcert`
-where available:
+Local launches use HTTP on `127.0.0.1` so no certificate warning is required.
+For optional device-only HTTPS, set `HTTPS=true`; a generated self-signed
+certificate may then show a browser warning. For a trusted local certificate,
+generate it on each user's own machine and set only its local paths:
 
 ```bash
+mkdir -p certs
 mkcert -install
-mkcert 127.0.0.1 localhost 192.168.1.10
+mkcert -key-file certs/key.pem -cert-file certs/cert.pem 127.0.0.1 localhost ::1
+
+HTTPS=true HTTPS_CERT_FILE=certs/cert.pem HTTPS_KEY_FILE=certs/key.pem ./start.sh
 ```
 
-Replace `192.168.1.10` with the device IP. `mkcert` is free, but requires
-running its development certificate setup on each device that must trust it.
+The `certs/` directory, certificates, and private keys are ignored by Git.
+They must not be committed or shared publicly. The certificate contains no
+account name or personal project information.
 
 ## Public HTTPS deployment
 
