@@ -2,6 +2,11 @@
 
 Maintainer: [PurpleTeamAbra](https://github.com/PurpleTeamAbra).
 
+Copyright (c) 2026 PurpleTeamAbra. All Rights Reserved.
+
+The source code and associated materials may not be copied, modified,
+redistributed, sublicensed, or used without prior written permission.
+
 A local-first, name-free CLI and browser dashboard for syntax,
 disposable-domain, role-account, MX record, pasted-list, and CSV email
 validation. It does not use a paid API or database.
